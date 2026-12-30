@@ -191,10 +191,19 @@ class OpenAIVoice(Voice):
         body = json.dumps({"model": self.model, "input": text, "voice": self.voice, "response_format": "wav"}).encode()
         req = urllib.request.Request(self.url, body, {"Content-Type": "application/json",
                                                       **({"Authorization": f"Bearer {key}"} if key else {})})
-        with urllib.request.urlopen(req, timeout=60) as r, tempfile.NamedTemporaryFile(suffix=".wav") as f:
-            f.write(r.read())
-            f.flush()
-            yield _read_wav(f.name)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = r.read()
+        # Windows: libsndfile cannot open a file that this process still holds open, so close it before reading
+        fd, name = tempfile.mkstemp(suffix=".wav")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            yield _read_wav(name)
+        finally:
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
 
 
 class ElevenLabsVoice(Voice):
